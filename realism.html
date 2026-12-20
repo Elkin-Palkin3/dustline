@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>DUSTLINE — AFTER RAIN</title>
+<style>
+*{box-sizing:border-box}
+html,body{
+margin:0;
+width:100%;
+height:100%;
+overflow:hidden;
+background:#101318;
+color:white;
+font-family:Arial,sans-serif;
+}
+#boot{
+position:fixed;
+inset:0;
+display:grid;
+place-content:center;
+text-align:center;
+background:radial-gradient(
+ellipse at bottom,#593e2c,#111820 75%);
+}
+h1{
+font-size:35px;
+letter-spacing:7px;
+margin:0 0 14px;
+}
+p{
+font-size:12px;
+letter-spacing:3px;
+color:#e9bd94;
+}
+#status{
+margin-top:28px;
+font-size:13px;
+color:#aaa;
+}
+iframe{
+position:fixed;
+inset:0;
+width:100%;
+height:100%;
+height:100dvh;
+border:0;
+}
+</style>
+</head>
+<body>
+
+<div id="boot">
+<h1>DUSTLINE</h1>
+<p>+34° · AFTER RAIN</p>
+<div id="status">Подготовка мира...</div>
+</div>
+
+<script>
+function upgrade(){
+const T=window.THREE;
+if(!T)return;
+
+const Original=T.WebGLRenderer;
+
+T.WebGLRenderer=class extends Original{
+constructor(...args){
+super(...args);
+
+const originalRender=this.render.bind(this);
+let initialized=false;
+
+this.render=(scene,camera)=>{
+
+if(!initialized){
+initialized=true;
+
+try{
+
+this.outputColorSpace=T.SRGBColorSpace;
+this.toneMapping=T.ACESFilmicToneMapping;
+this.toneMappingExposure=1.08;
+
+scene.fog=new T.FogExp2(0xc5b6a5,.00215);
+
+scene.traverse(o=>{
+
+if(o.isHemisphereLight){
+o.color.set(0xfff3de);
+o.groundColor.set(0x917361);
+o.intensity=1.7;
+}
+
+if(o.isDirectionalLight){
+o.color.set(0xffdfb1);
+o.intensity=2.15;
+o.position.set(-90,65,-110);
+}
+
+if(!o.isMesh)return;
+
+const geo=o.geometry;
+if(!geo)return;
+
+if(
+geo.type==="PlaneGeometry" &&
+geo.parameters.width>=5000
+){
+
+o.material=new T.ShaderMaterial({
+
+vertexShader:`
+varying vec3 wp;
+
+void main(){
+vec4 world=modelMatrix*vec4(position,1.0);
+wp=world.xyz;
+gl_Position=projectionMatrix*
+viewMatrix*world;
+}
+`,
+
+fragmentShader:`
+precision highp float;
+
+varying vec3 wp;
+
+float hash(vec2 p){
+vec3 p3=fract(vec3(p.xyx)*.1031);
+p3+=dot(p3,p3.yzx+33.33);
+return fract((p3.x+p3.y)*p3.z);
+}
+
+float noise(vec2 p){
+vec2 i=floor(p);
+vec2 f=fract(p);
+f=f*f*(3.0-2.0*f);
+
+return mix(
+mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+mix(hash(i+vec2(0.,1.)),
+hash(i+vec2(1.,1.)),f.x),f.y);
+}
+
+float fbm(vec2 p){
+float v=0.;
+float a=.5;
+mat2 rot=mat2(.8,.6,-.6,.8);
+
+for(int i=0;i<4;i++){
+v+=a*noise(p);
+p=rot*p*2.07+12.4;
+a*=.5;
+}
+
+return v;
+}
+
+void main(){
+
+vec2 p=wp.xz;
+
+float dist=length(cameraPosition-wp);
+vec3 eye=normalize(cameraPosition-wp);
+
+float r=42.*sin(p.y/145.)
++22.*sin(p.y/77.);
+
+float a=abs(p.x-r);
+
+float b=abs(
+mod(p.y+350.,700.)-350.
+);
+
+float edge=min(a-7.5,b-6.);
+
+float large=fbm(p*.041);
+float medium=fbm(p*.45);
+float fine=noise(p*16.);
+
+float detail=1.-smoothstep(
+16.,95.,dist
+);
+
+vec3 sand=mix(
+vec3(.43,.32,.235),
+vec3(.75,.595,.405),
+large
+);
+
+sand+=vec3(.085)*(medium-.45);
+sand+=vec3(.058)*(fine-.5)*detail;
+
+float sediment=noise(
+vec2(p.x*.29,p.y*1.65)
+);
+
+sand+=vec3(.027)*(sediment-.5);
+
+float shoulder=1.-smoothstep(
+0.,2.8,edge
+);
+
+sand=mix(
+sand,
+vec3(.37,.325,.275)
++medium*.12,
+shoulder*.82
+);
+
+float gravel=smoothstep(
+.79,.94,noise(p*10.)
+);
+
+sand-=gravel*.075*detail;
+
+vec3 asphalt=mix(
+vec3(.105,.115,.125),
+vec3(.225,.235,.23),
+medium
+);
+
+asphalt+=(fine-.5)*.083*detail;
+
+float patch=fbm(
+p*vec2(.32,.19)+18.
+);
+
+float puddle=smoothstep(
+.46,.65,patch
+);
+
+float wet=.34+.62*puddle;
+
+float ripple=noise(
+p*vec2(3.,14.)
+);
+
+vec3 normal=normalize(
+vec3(
+(medium-.5)*.055,
+1.,
+(ripple-.5)*.025
+)
+);
+
+vec3 reflected=reflect(
+-eye,normal
+);
+
+float fresnel=pow(
+1.-clamp(dot(eye,normal),0.,1.),
+3.
+);
+
+vec3 sky=mix(
+vec3(.87,.72,.57),
+vec3(.34,.49,.62),
+clamp(reflected.y*1.5,0.,1.)
+);
+
+float reflection=wet*
+(.10+.53*fresnel);
+
+asphalt*=1.-wet*.23;
+
+asphalt=mix(
+asphalt,sky,reflection
+);
+
+vec3 sun=normalize(
+vec3(-.55,.26,-.79)
+);
+
+float highlight=pow(
+max(dot(reflected,sun),0.),
+105.
+);
+
+asphalt+=vec3(
+1.,.76,.48
+)*highlight*wet*.85;
+
+float tire=1.-smoothstep(
+.23,.55,
+abs(abs(a-3.55)-.82)
+);
+
+asphalt*=1.-tire*.085;
+
+float lineWidth=.085+
+min(.19,dist*.0014);
+
+float side=1.-smoothstep(
+lineWidth,lineWidth+.055,
+abs(a-6.88)
+);
+
+float center=1.-smoothstep(
+lineWidth,lineWidth+.045,
+abs(a-.145)
+);
+
+float dash=step(
+mod(p.y+2.,10.),5.9
+);
+
+float wear=.69+.25*noise(p*5.);
+
+if(b>6.4){
+
+asphalt=mix(
+asphalt,
+vec3(.82,.81,.74),
+side*wear
+);
+
+asphalt=mix(
+asphalt,
+vec3(.86,.65,.25),
+center*wear*dash
+);
+
+}
+
+if(a>7.8){
+
+float cross=1.-smoothstep(
+lineWidth,lineWidth+.04,
+abs(b-5.48)
+);
+
+asphalt=mix(
+asphalt,
+vec3(.75,.75,.71),
+cross*wear
+);
+
+}
+
+float roadMask=1.-smoothstep(
+-.065,.095,
+edge+(medium-.48)*.22
+);
+
+vec3 color=mix(
+sand,asphalt,roadMask
+);
+
+float haze=1.-exp(
+-dist*dist*.000005
+);
+
+color=mix(
+color,
+vec3(.785,.716,.645),
+clamp(haze,0.,.96)
+);
+
+gl_FragColor=vec4(color,1.);
+
+}
+`,
+
+side:T.DoubleSide
+
+});
+
+}
+
+if(
+geo.type==="CylinderGeometry" &&
+o.isInstancedMesh
+){
+
+if(
+geo.parameters.radialSegments===7
+){
+
+o.material.color.set(0x98725c);
+o.material.roughness=1;
+
+}
+
+}
+
+if(
+o.material &&
+o.material.isMeshStandardMaterial
+){
+
+const c=o.material.color;
+
+if(c && c.b>c.r*1.4 &&
+c.b>c.g*1.15){
+
+o.material.color.set(0x172432);
+o.material.metalness=.32;
+o.material.roughness=.24;
+
+}
+
+}
+
+});
+
+const label=document.querySelector(
+"#title small"
+);
+
+if(label){
+label.textContent=
+"+34° · AFTER RAIN 0.2";
+}
+
+installGlass();
+
+}catch(err){
+console.warn("Visual upgrade:",err);
+}
+
+}
+
+originalRender(scene,camera);
+
+};
+
+}
+
+};
+
+function installGlass(){
+
+const canvas=document.createElement("canvas");
+
+canvas.style.cssText=`
+position:fixed;
+inset:0;
+width:100%;
+height:100%;
+pointer-events:none;
+z-index:3;
+display:none;
+`;
+
+document.body.appendChild(canvas);
+
+const ctx=canvas.getContext("2d");
+
+let drops=[];
+
+function resize(){
+
+canvas.width=Math.round(innerWidth);
+canvas.height=Math.round(innerHeight);
+
+drops=[];
+
+for(let i=0;i<155;i++){
+
+drops.push({
+x:Math.random()*canvas.width,
+y:Math.random()*canvas.height,
+r:.6+Math.random()*2.7,
+v:.016+Math.random()*.085
+});
+
+}
+
+}
+
+resize();
+
+window.addEventListener(
+"resize",resize
+);
+
+let last=0;
+
+function glass(t){
+
+requestAnimationFrame(glass);
+
+if(t-last<45)return;
+last=t;
+
+const dash=document.getElementById(
+"dash"
+);
+
+if(!dash)return;
+
+const visible=
+getComputedStyle(dash).display!=="none";
+
+canvas.style.display=
+visible?"block":"none";
+
+if(!visible)return;
+
+ctx.clearRect(
+0,0,canvas.width,canvas.height
+);
+
+for(const d of drops){
+
+d.y+=d.v*d.r;
+
+if(d.y>canvas.height+5){
+d.y=-5;
+d.x=Math.random()*canvas.width;
+}
+
+ctx.beginPath();
+
+ctx.ellipse(
+d.x,d.y,
+d.r,d.r*1.32,
+.12,0,Math.PI*2
+);
+
+ctx.fillStyle="rgba(30,45,52,.12)";
+ctx.fill();
+
+ctx.beginPath();
+
+ctx.arc(
+d.x,d.y,d.r,
+.18,2.65
+);
+
+ctx.strokeStyle=
+"rgba(230,243,255,.40)";
+
+ctx.lineWidth=.75;
+ctx.stroke();
+
+ctx.beginPath();
+
+ctx.arc(
+d.x-d.r*.32,
+d.y-d.r*.52,
+d.r*.28,
+0,Math.PI*2
+);
+
+ctx.fillStyle=
+"rgba(255,255,255,.57)";
+
+ctx.fill();
+
+}
+
+const grad=ctx.createLinearGradient(
+0,0,0,canvas.height*.23
+);
+
+grad.addColorStop(
+0,"rgba(8,18,24,.43)"
+);
+
+grad.addColorStop(
+1,"rgba(8,18,24,0)"
+);
+
+ctx.fillStyle=grad;
+
+ctx.fillRect(
+0,0,canvas.width,canvas.height*.23
+);
+
+}
+
+requestAnimationFrame(glass);
+
+}
+
+}
+
+(async()=>{
+
+const status=document.getElementById(
+"status"
+);
+
+try{
+
+status.textContent=
+"Загрузка игрового мира...";
+
+const response=await fetch(
+"./index.html?v="+Date.now(),
+{cache:"no-store"}
+);
+
+if(!response.ok){
+throw new Error("Не найден index.html");
+}
+
+let html=await response.text();
+
+const pattern=
+/<script\s+src=["'](?:\.\/)?game\.js(?:\?[^"']*)?["']\s*><\/script>/i;
+
+if(!pattern.test(html)){
+throw new Error(
+"Не найдено подключение game.js"
+);
+}
+
+const patch=
+"<script>("+
+upgrade.toString()+
+")();<\/script>"+
+'<script src="./game.js?v=201"><\/script>';
+
+html=html.replace(
+pattern,()=>patch
+);
+
+const frame=document.createElement(
+"iframe"
+);
+
+frame.setAttribute(
+"allow","fullscreen; autoplay"
+);
+
+frame.setAttribute(
+"allowfullscreen",""
+);
+
+frame.srcdoc=html;
+
+document.body.appendChild(frame);
+
+document.getElementById(
+"boot"
+).style.display="none";
+
+}catch(error){
+
+status.textContent=
+"Ошибка: "+error.message;
+
+}
+
+})();
+</script>
+
+</body>
+</html>
+<!-- DUSTLINE REALISM END -->
