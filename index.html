@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style"
+content="black-translucent">
+<meta name="theme-color" content="#151015">
+<title>DUSTLINE +34°</title>
+<style>
+*{
+ box-sizing:border-box;
+ -webkit-user-select:none;
+ user-select:none;
+ -webkit-touch-callout:none;
+ -webkit-tap-highlight-color:transparent;
+}
+html,body{
+ margin:0;
+ width:100%;
+ height:100%;
+ overflow:hidden;
+ background:#17131a;
+ font-family:Arial,sans-serif;
+ color:white;
+ touch-action:none;
+ overscroll-behavior:none;
+}
+#game{
+ position:fixed;
+ inset:0;
+ height:100dvh;
+}
+canvas{
+ display:block;
+ width:100%;
+ height:100%;
+}
+#hud{
+ position:fixed;
+ inset:0;
+ pointer-events:none;
+ z-index:5;
+}
+#title{
+ position:absolute;
+ top:max(16px,env(safe-area-inset-top));
+ left:max(18px,env(safe-area-inset-left));
+ font-size:15px;
+ font-weight:900;
+ letter-spacing:3px;
+ text-shadow:0 2px 8px #000;
+}
+#title small{
+ display:block;
+ margin-top:6px;
+ font-size:10px;
+ color:#ffd09a;
+ letter-spacing:2px;
+}
+#stats{
+ margin-top:7px;
+ font-size:11px;
+ font-weight:400;
+ letter-spacing:1px;
+}
+#tools{
+ position:absolute;
+ top:max(12px,env(safe-area-inset-top));
+ right:max(12px,env(safe-area-inset-right));
+ display:flex;
+ gap:6px;
+}
+button{
+ border:1px solid #ffffff55;
+ background:#0b0d16a8;
+ color:white;
+ border-radius:15px;
+ touch-action:none;
+ pointer-events:auto;
+ font-family:Arial,sans-serif;
+ padding:0;
+}
+#tools button{
+ width:44px;
+ height:44px;
+ border-radius:50%;
+ font-size:19px;
+}
+#controls{
+ position:absolute;
+ bottom:max(15px,env(safe-area-inset-bottom));
+ left:max(16px,env(safe-area-inset-left));
+ right:max(16px,env(safe-area-inset-right));
+ display:flex;
+ justify-content:space-between;
+ align-items:flex-end;
+}
+.group{
+ display:flex;
+ gap:8px;
+ align-items:flex-end;
+}
+.drive{
+ width:clamp(57px,10vw,105px);
+ height:clamp(58px,18dvh,95px);
+ font-size:25px;
+ font-weight:400;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ gap:5px;
+}
+.drive span{
+ font-size:11px;
+}
+.steer{
+ font-size:40px;
+}
+button.active,
+button:active{
+ background:#e9b780;
+ color:#17120e;
+ border-color:#ffe2b8;
+ box-shadow:0 0 20px #ffb55b55;
+}
+#speedbox{
+ position:absolute;
+ bottom:calc(max(15px,env(safe-area-inset-bottom)) + clamp(58px,18dvh,95px) + 12px);
+ left:max(20px,env(safe-area-inset-left));
+ text-shadow:0 2px 8px #000;
+ display:flex;
+ align-items:center;
+ gap:9px;
+}
+#speed{
+ font-size:43px;
+ font-weight:300;
+ font-variant-numeric:tabular-nums;
+}
+#gear{
+ width:30px;
+ height:30px;
+ border:1px solid #ffb974;
+ border-radius:50%;
+ display:grid;
+ place-items:center;
+}
+.unit{
+ font-size:11px;
+ letter-spacing:1px;
+}
+#drift{
+ position:absolute;
+ top:22%;
+ width:100%;
+ text-align:center;
+ color:#ffd09a;
+ font-weight:bold;
+ font-style:italic;
+ letter-spacing:3px;
+ text-shadow:0 2px 8px black;
+}
+#dash{
+ display:none;
+ position:absolute;
+ bottom:0;
+ width:100%;
+ height:31%;
+ background:linear-gradient(#28262b,#101016 30%,#050508);
+ clip-path:polygon(0 15%,25% 8%,40% 0,60% 0,75% 8%,100% 15%,100% 100%,0 100%);
+}
+#meters{
+ display:flex;
+ justify-content:center;
+ gap:15px;
+ margin-top:15px;
+}
+.meter{
+ width:clamp(54px,10vw,110px);
+ aspect-ratio:1;
+ border-radius:50%;
+ border:3px solid #3d3d42;
+ background:
+ repeating-conic-gradient(#ffc182 0deg 1deg,transparent 1deg 12deg),
+ #101014;
+ position:relative;
+ box-shadow:0 0 12px #ff8c3322;
+}
+.meter:before{
+ content:"";
+ position:absolute;
+ inset:8px;
+ background:#111116;
+ border-radius:50%;
+}
+.needle{
+ position:absolute;
+ width:2px;
+ height:40%;
+ bottom:50%;
+ left:50%;
+ background:#ff6535;
+ transform-origin:bottom;
+}
+#loading{
+ position:fixed;
+ inset:0;
+ background:#151015;
+ display:grid;
+ place-items:center;
+ text-align:center;
+ z-index:20;
+ padding:25px;
+}
+#loading b{
+ font-size:27px;
+ letter-spacing:5px;
+ color:#efbd83;
+}
+#loading p{
+ color:#aaa;
+ font-size:13px;
+}
+#pauseScreen{
+ display:none;
+ position:fixed;
+ inset:0;
+ background:#08090b88;
+ z-index:4;
+ place-items:center;
+ font-size:30px;
+ letter-spacing:6px;
+}
+@media(orientation:portrait){
+ .drive{
+  width:17vw;
+  height:clamp(65px,10dvh,105px);
+  border-radius:15px;
+ }
+ .group{
+  gap:5px;
+ }
+ #controls{
+  left:max(10px,env(safe-area-inset-left));
+  right:max(10px,env(safe-area-inset-right));
+ }
+ #hand{
+  position:absolute;
+  right:0;
+  bottom:calc(clamp(65px,10dvh,105px) + 9px);
+ }
+ #speedbox{
+  bottom:calc(max(15px,env(safe-area-inset-bottom)) + clamp(65px,10dvh,105px) + 14px);
+ }
+ #title{
+  font-size:12px;
+  letter-spacing:2px;
+ }
+ #tools button{
+  width:40px;
+  height:40px;
+ }
+ #tools{
+  gap:4px;
+ }
+ .drive span{
+  font-size:10px;
+ }
+ #dash{
+  height:29%;
+ }
+}
+</style>
+</head>
+<body>
+
+<div id="game"></div>
+
+<div id="loading">
+ <div>
+  <b>DUSTLINE</b>
+  <p id="loadingText">+34° · Загрузка мира...</p>
+ </div>
+</div>
+
+<div id="pauseScreen">ПАУЗА</div>
+
+<div id="hud">
+
+ <div id="dash">
+  <div id="meters">
+   <div class="meter">
+    <div class="needle" id="rpmNeedle"></div>
+   </div>
+   <div class="meter">
+    <div class="needle" id="speedNeedle"></div>
+   </div>
+  </div>
+ </div>
+
+ <div id="title">
+  DUSTLINE
+  <small>+34° · ALPHA 0.1</small>
+  <div id="stats">0 FPS</div>
+ </div>
+
+ <div id="tools">
+  <button id="cameraBtn" aria-label="Камера">◉</button>
+  <button id="resetBtn" aria-label="Вернуть машину">↻</button>
+  <button id="pauseBtn" aria-label="Пауза">Ⅱ</button>
+  <button id="fullBtn" aria-label="Полный экран">⛶</button>
+ </div>
+
+ <div id="drift"></div>
+
+ <div id="speedbox">
+  <div id="gear">1</div>
+  <div id="speed">0</div>
+  <div class="unit">KM/H</div>
+ </div>
+
+ <div id="controls">
+  <div class="group">
+   <button class="drive steer" id="left">‹</button>
+   <button class="drive steer" id="right">›</button>
+  </div>
+  <div class="group">
+   <button class="drive" id="hand">
+    Ⓟ<span>Ручник</span>
+   </button>
+   <button class="drive" id="brake">
+    ﹀<span>Тормоз</span>
+   </button>
+   <button class="drive" id="gas">
+    ︽<span>Газ</span>
+   </button>
+  </div>
+ </div>
+</div>
+
+<script>
+window.addEventListener("error",e=>{
+ document.getElementById("loading").style.display="grid";
+ document.getElementById("loadingText").textContent=
+ "Ошибка: "+e.message;
+});
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
